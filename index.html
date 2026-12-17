@@ -939,80 +939,124 @@ save();render();route();
 addEventListener('hashchange',route);
 setInterval(()=>{renderHome();renderOverview()},60000);
 </script>
-<div id="gate" style="position:fixed;inset:0;z-index:1000;background:#fff;color:#111;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;padding:24px;text-align:center">
-  <h2>Quản lý công việc cá nhân</h2>
-  <p id="gateMsg">Đăng nhập bằng tài khoản được cấp quyền để tiếp tục.</p>
-  <button class="btn p" id="gateBtn">Đăng nhập Google</button>
-</div>
+
+<!-- ============ FIREBASE: ĐĂNG NHẬP GOOGLE + ĐỒNG BỘ ============ -->
+<style>
+#gate{border:0;border-radius:14px;padding:28px;max-width:360px;width:calc(100% - 32px);text-align:center;background:#fff;color:#0f172a}
+#gate::backdrop{background:#0f2747}
+#gate button,#userBox button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:8px;padding:10px 18px;background:#1d4ed8;color:#fff}
+#userBox{position:fixed;right:12px;bottom:12px;z-index:50;display:none;gap:8px;align-items:center;background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px 6px 12px;font-size:13px}
+#userBox button{padding:6px 10px}
+</style>
+<dialog id="gate" aria-labelledby="gateTitle">
+  <h2 id="gateTitle">Quản lý công việc – Khoa Xét Nghiệm</h2>
+  <p id="gateMsg" role="status">Đang kiểm tra đăng nhập…</p>
+  <button type="button" id="btnIn" hidden>Đăng nhập bằng Gmail</button>
+</dialog>
+<div id="userBox"><span id="userName"></span><button type="button" id="btnOut">Đăng xuất</button></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-// Báo lỗi nếu phần Firebase không chạy được (thiếu hoặc sai firebase-config.js, mở file trực tiếp, mất mạng)
-setTimeout(function(){ if(!window.firebaseReady) document.getElementById('gateMsg').textContent = location.protocol === 'file:' ? 'Lỗi: đang mở file trực tiếp trên máy. Hãy mở địa chỉ https://…github.io/…' : 'Lỗi: chưa tải được Firebase. Kiểm tra file firebase-config.js trên GitHub và kết nối mạng.'; }, 8000);
-</script>
-<button class="btn sm" id="authBtn" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 2px 10px #0003">Đăng nhập Google</button>
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js";
+(()=>{
+const gate=$('#gate'),msg=$('#gateMsg'),btnIn=$('#btnIn');
+let open=true;
+const showGate=(t,btn)=>{open=true;msg.textContent=t;btnIn.hidden=!btn;if(!gate.open)gate.showModal()};
+const hideGate=()=>{open=false;gate.close()};
+gate.addEventListener('cancel',e=>e.preventDefault());
+gate.addEventListener('close',()=>{if(open)gate.showModal()});
+showGate('Đang kiểm tra đăng nhập…');
+if(!window.firebase||!firebase.firestore){showGate('Không tải được Firebase. Kiểm tra mạng rồi tải lại trang.');return}
 
-const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
-const btn = document.getElementById('authBtn');
-const ALLOWED = 'thailamuyen@gmail.com';
-const gate = document.getElementById('gate'), gateMsg = document.getElementById('gateMsg');
-const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ prompt: 'select_account' });
-const login = () => {
-  gateMsg.textContent = 'Đang mở cửa sổ đăng nhập Google…';
-  signInWithPopup(auth, provider).catch(e => { gateMsg.textContent = 'Không đăng nhập được. Mã lỗi: ' + e.code + ' (trang: ' + location.hostname + ')'; });
-};
-window.firebaseReady = true;
-document.getElementById('gateBtn').onclick = login;
-const status = m => { document.getElementById('saveState').textContent = m; };
-let ref = null, ready = false, stop = null, timer = null;
-
-const push = () => setDoc(ref, { data: JSON.stringify(S), updatedAt: Date.now() })
-  .then(() => status('Đã đồng bộ lên đám mây'))
-  .catch(e => status('⚠ Chưa đồng bộ: ' + e.code));
-
-// Mỗi lần ứng dụng lưu trên máy thì đẩy thêm lên Firestore
-const saveLocal = window.save;
-window.save = () => {
-  saveLocal();
-  if (ready) { clearTimeout(timer); timer = setTimeout(() => { timer = null; push(); }, 800); }
-};
-
-btn.onclick = () => auth.currentUser ? signOut(auth) : login();
-
-onAuthStateChanged(auth, user => {
-  if (stop) stop();
-  clearTimeout(timer); timer = null; ready = false; stop = null;
-  btn.textContent = user ? 'Đăng xuất (' + user.email + ')' : 'Đăng nhập Google';
-  gate.style.display = 'flex';
-  if (!user) return;
-  if (user.email !== ALLOWED) {
-    gateMsg.textContent = 'Tài khoản ' + user.email + ' không được phép sử dụng trang này.';
-    signOut(auth);
-    return;
-  }
-  gate.style.display = 'none';
-  gateMsg.textContent = 'Đăng nhập bằng tài khoản được cấp quyền để tiếp tục.';
-  ref = doc(db, 'users', user.uid);
-  stop = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
-    if (snap.metadata.hasPendingWrites || snap.metadata.fromCache || timer) return;
-    if (snap.exists()) {
-      const cloud = snap.data().data;
-      if (cloud !== JSON.stringify(S)) {
-        if (!ready) localStorage.setItem('qlcv_truoc_dong_bo', JSON.stringify(S));
-        S = fix(JSON.parse(cloud));
-        saveLocal(); render();
-      }
-      ready = true; status('Đã đồng bộ với đám mây');
-    } else if (!ready) {
-      if (confirm('Tài khoản ' + user.email + ' chưa có dữ liệu. Tải dữ liệu đang có trên máy này lên?')) { ready = true; push(); }
-      else signOut(auth);
-    }
-  }, e => status('⚠ Lỗi đọc dữ liệu: ' + e.code));
+firebase.initializeApp({
+  apiKey:"AIzaSyBzyR2j-ixAbc83bcJGFpP7twgrY_ycN90",
+  authDomain:"lam-uyen.firebaseapp.com",
+  projectId:"lam-uyen",
+  storageBucket:"lam-uyen.firebasestorage.app",
+  messagingSenderId:"894698953139",
+  appId:"1:894698953139:web:86fe31e79622cc2dfd53c6"
 });
+const auth=firebase.auth(),db=firebase.firestore();
+const OWNER=KEY+'_uid',DIRTY=KEY+'_dirty',REV=KEY+'_rev';
+let ref=null,unsub=null,timer=null,ready=false,seq=0;
+const status=t=>$('#saveState').textContent=t;
+const hhmm=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+
+async function push(){
+  clearTimeout(timer);
+  if(!ref)return;
+  const mine=++seq,rev=Date.now()+'-'+Math.random().toString(36).slice(2,8);
+  localStorage.setItem(REV+'_sent',rev);
+  try{
+    await ref.set({data:JSON.stringify(S),rev,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    if(mine===seq){localStorage.setItem(REV,rev);localStorage.removeItem(DIRTY);status('Đã đồng bộ lúc '+hhmm())}
+  }catch(e){status('⚠ Chưa đồng bộ được ('+e.code+')')}
+}
+
+const saveLocal=save;
+save=function(){
+  saveLocal();
+  if(!ready)return;
+  localStorage.setItem(DIRTY,'1');
+  status('Đang đồng bộ…');
+  clearTimeout(timer);timer=setTimeout(push,800);
+};
+
+function apply(d){
+  S=fix(JSON.parse(d.data));
+  saveLocal();localStorage.setItem(REV,d.rev);localStorage.removeItem(DIRTY);
+  render();status('Đã đồng bộ lúc '+hhmm());
+}
+
+function onDoc(snap){
+  if(snap.metadata.hasPendingWrites)return;
+  if(snap.metadata.fromCache&&!ready)return; // chờ dữ liệu thật từ máy chủ
+  const d=snap.data();
+  if(!ready){
+    const sameUser=localStorage.getItem(OWNER)===ref.id;
+    const anyOwner=localStorage.getItem(OWNER);
+    const dirty=sameUser&&localStorage.getItem(DIRTY);
+    localStorage.setItem(OWNER,ref.id);
+    ready=true;hideGate();
+    if(!d){ // tài khoản mới: chỉ đưa dữ liệu trên máy lên nếu không thuộc người khác
+      if(anyOwner&&!sameUser){S=seed();render()}
+      save();return;
+    }
+    const cloudUnchanged=d.rev===localStorage.getItem(REV)||d.rev===localStorage.getItem(REV+'_sent');
+    if(dirty&&(cloudUnchanged||confirm('Máy này có thay đổi chưa đồng bộ, và dữ liệu trên mạng đã khác.\nOK: giữ bản trên máy này. Hủy: lấy bản trên mạng.'))){render();save();return}
+    apply(d);return;
+  }
+  if(d&&d.rev!==localStorage.getItem(REV)&&d.rev!==localStorage.getItem(REV+'_sent'))apply(d);
+}
+
+auth.onAuthStateChanged(user=>{
+  if(unsub)unsub();
+  unsub=null;ref=null;ready=false;clearTimeout(timer);
+  $('#userBox').style.display=user?'flex':'none';
+  if(!user){showGate('Đăng nhập để xem và đồng bộ công việc của bạn.',true);return}
+  $('#userName').textContent=user.email;
+  showGate('Đang tải dữ liệu…');
+  ref=db.collection('users').doc(user.uid);
+  unsub=ref.onSnapshot({includeMetadataChanges:true},onDoc,e=>showGate('Không đọc được dữ liệu ('+e.code+'). Kiểm tra Firestore Rules rồi tải lại trang.'));
+});
+
+btnIn.onclick=()=>{
+  const p=new firebase.auth.GoogleAuthProvider();
+  p.setCustomParameters({prompt:'select_account'});
+  auth.signInWithPopup(p).catch(e=>{msg.textContent='Đăng nhập không thành công: '+e.code});
+};
+
+$('#btnOut').onclick=async()=>{
+  if(ready&&localStorage.getItem(DIRTY)){
+    await Promise.race([push(),new Promise(r=>setTimeout(r,5000))]);
+    if(localStorage.getItem(DIRTY)&&!confirm('Còn thay đổi chưa đồng bộ, đăng xuất sẽ mất. Vẫn đăng xuất?'))return;
+  }
+  ready=false;
+  await auth.signOut();
+  [KEY,'banlamviec_kxn_v1',OWNER,DIRTY,REV,REV+'_sent'].forEach(k=>localStorage.removeItem(k));
+  location.reload();
+};
+})();
 </script>
 </body>
 </html>
