@@ -939,6 +939,11 @@ save();render();route();
 addEventListener('hashchange',route);
 setInterval(()=>{renderHome();renderOverview()},60000);
 </script>
+<div id="gate" style="position:fixed;inset:0;z-index:1000;background:#fff;color:#111;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;padding:24px;text-align:center">
+  <h2>Quản lý công việc cá nhân</h2>
+  <p id="gateMsg">Đăng nhập bằng tài khoản được cấp quyền để tiếp tục.</p>
+  <button class="btn p" id="gateBtn">Đăng nhập Google</button>
+</div>
 <button class="btn sm" id="authBtn" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 2px 10px #0003">Đăng nhập Google</button>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
@@ -948,6 +953,12 @@ import { firebaseConfig } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
 const btn = document.getElementById('authBtn');
+const ALLOWED = 'thailamuyen@gmail.com';
+const gate = document.getElementById('gate'), gateMsg = document.getElementById('gateMsg');
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: 'select_account' });
+const login = () => signInWithPopup(auth, provider).catch(e => alert('Không đăng nhập được: ' + e.code));
+document.getElementById('gateBtn').onclick = login;
 const status = m => { document.getElementById('saveState').textContent = m; };
 let ref = null, ready = false, stop = null, timer = null;
 
@@ -962,15 +973,21 @@ window.save = () => {
   if (ready) { clearTimeout(timer); timer = setTimeout(() => { timer = null; push(); }, 800); }
 };
 
-btn.onclick = () => auth.currentUser
-  ? signOut(auth)
-  : signInWithPopup(auth, new GoogleAuthProvider()).catch(e => alert('Không đăng nhập được: ' + e.code));
+btn.onclick = () => auth.currentUser ? signOut(auth) : login();
 
 onAuthStateChanged(auth, user => {
   if (stop) stop();
   clearTimeout(timer); timer = null; ready = false; stop = null;
   btn.textContent = user ? 'Đăng xuất (' + user.email + ')' : 'Đăng nhập Google';
+  gate.style.display = 'flex';
   if (!user) return;
+  if (user.email !== ALLOWED) {
+    gateMsg.textContent = 'Tài khoản ' + user.email + ' không được phép sử dụng trang này.';
+    signOut(auth);
+    return;
+  }
+  gate.style.display = 'none';
+  gateMsg.textContent = 'Đăng nhập bằng tài khoản được cấp quyền để tiếp tục.';
   ref = doc(db, 'users', user.uid);
   stop = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
     if (snap.metadata.hasPendingWrites || snap.metadata.fromCache || timer) return;
