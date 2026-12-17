@@ -944,6 +944,10 @@ setInterval(()=>{renderHome();renderOverview()},60000);
   <p id="gateMsg">Đăng nhập bằng tài khoản được cấp quyền để tiếp tục.</p>
   <button class="btn p" id="gateBtn">Đăng nhập Google</button>
 </div>
+<script>
+// Báo lỗi nếu phần Firebase không chạy được (thiếu hoặc sai firebase-config.js, mở file trực tiếp, mất mạng)
+setTimeout(function(){ if(!window.firebaseReady) document.getElementById('gateMsg').textContent = location.protocol === 'file:' ? 'Lỗi: đang mở file trực tiếp trên máy. Hãy mở địa chỉ https://…github.io/…' : 'Lỗi: chưa tải được Firebase. Kiểm tra file firebase-config.js trên GitHub và kết nối mạng.'; }, 8000);
+</script>
 <button class="btn sm" id="authBtn" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 2px 10px #0003">Đăng nhập Google</button>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
@@ -957,7 +961,11 @@ const ALLOWED = 'thailamuyen@gmail.com';
 const gate = document.getElementById('gate'), gateMsg = document.getElementById('gateMsg');
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: 'select_account' });
-const login = () => signInWithPopup(auth, provider).catch(e => alert('Không đăng nhập được: ' + e.code));
+const login = () => {
+  gateMsg.textContent = 'Đang mở cửa sổ đăng nhập Google…';
+  signInWithPopup(auth, provider).catch(e => { gateMsg.textContent = 'Không đăng nhập được. Mã lỗi: ' + e.code + ' (trang: ' + location.hostname + ')'; });
+};
+window.firebaseReady = true;
 document.getElementById('gateBtn').onclick = login;
 const status = m => { document.getElementById('saveState').textContent = m; };
 let ref = null, ready = false, stop = null, timer = null;
