@@ -324,7 +324,16 @@ footer b{color:#fff}
 .fab{position:fixed;right:18px;bottom:18px;z-index:40;width:56px;height:56px;border-radius:50%;border:0;background:var(--teal);color:#fff;font-size:28px;box-shadow:0 8px 24px rgba(14,107,112,.4);cursor:pointer;display:none}
 @media(max-width:960px){.fab{display:block}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+.bulk{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.bulk #qAdd{flex:1;min-width:220px}
+#selBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;padding:8px 10px;background:var(--aqua-100);border-radius:10px}
+.task .sk{width:18px;height:18px;float:left;margin:2px 8px 0 0}
+.task.picked{outline:2px solid var(--teal)}
+.toast.on{pointer-events:auto}.toast .btn{margin-left:10px;color:var(--ink)}
+.imp-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.imp-t td,.imp-t th{border:1px solid var(--bd);padding:4px 6px;text-align:left}.imp-t tr.dup{opacity:.5}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 </head>
 <body>
 
@@ -440,6 +449,14 @@ footer b{color:#fff}
       <select id="fDept" aria-label="Lọc theo bộ phận"><option value="">Tất cả bộ phận</option></select>
       <select id="fPri" aria-label="Lọc theo ưu tiên"><option value="">Mọi mức ưu tiên</option></select>
       <button class="btn" onclick="resetFilters()">Xóa lọc</button>
+    </div>
+    <div class="bulk">
+      <input id="qAdd" placeholder="＋ Thêm nhanh: gõ nội dung rồi nhấn Enter (theo tháng/bộ phận đang lọc)" aria-label="Thêm nhanh">
+      <button class="btn sm" id="btnSel" onclick="toggleSel()">☑ Chọn nhiều</button>
+      <button class="btn sm" onclick="openImport()">⬆ Nhập từ Excel/CSV</button>
+      <button class="btn sm" onclick="exportXlsx()">⬇ Xuất Excel</button>
+      <button class="btn sm d" onclick="cleanDone()">🧹 Dọn việc đã xong</button>
+      <div id="selBar" class="hide"></div>
     </div>
     <div class="board" id="board"></div>
   </div>
@@ -589,7 +606,7 @@ const STATUS={todo:'Cần làm',doing:'Đang làm',done:'Xong'};
 const ST_COLOR={todo:'#94A3B8',doing:'#B45309',done:'#13795B'};
 const APP_ST={idea:'Ý tưởng',dev:'Đang phát triển',test:'Đang thử nghiệm',use:'Đang áp dụng',pause:'Tạm dừng',done:'Hoàn thành'};
 const CATS={cl:['📈','Chất lượng'],rr:['🛡','Rủi ro'],bc:['📝','Báo cáo'],ns:['👥','Nhân sự'],tb:['🔧','Thiết bị'],poct:['🩸','POCT'],cn:['🗂','Cá nhân'],khac:['🧩','Khác']};
-const SRC={manual:'Tự nhập',ISO:'Lịch ISO',TCCS:'TCCS 01:2026',carry:'Chuyển tháng',tool:'Mốc ứng dụng'};
+const SRC={manual:'Tự nhập',import:'Nhập từ file',ISO:'Lịch ISO',TCCS:'TCCS 01:2026',carry:'Chuyển tháng',tool:'Mốc ứng dụng'};
 const ISO_LIST=[['4.3','Yêu cầu liên quan đến người bệnh'],['5.5','Mục tiêu và chính sách'],['5.6','Quản lý rủi ro'],['6.2','Nhân sự'],['6.2.3','Năng lực nhân sự'],['6.2.4','Đào tạo'],['6.3','Cơ sở vật chất, môi trường'],['6.4','Thiết bị'],['6.5','Hiệu chuẩn thiết bị'],['6.6','Thuốc thử, vật tư'],['6.8','Sản phẩm, dịch vụ bên ngoài'],['7.2','Trước xét nghiệm'],['7.3','Quá trình xét nghiệm'],['7.3.7.2','Nội kiểm (IQC)'],['7.3.7.3','Ngoại kiểm (EQA)'],['7.3.7.4','Tính so sánh được'],['7.4','Sau xét nghiệm'],['7.4.1.3','Kết quả nguy hiểm'],['7.5','Công việc không phù hợp'],['7.6','Quản lý thông tin'],['7.7','Khiếu nại'],['7.8','Kế hoạch liên tục'],['8.3','Kiểm soát tài liệu'],['8.4','Kiểm soát hồ sơ'],['8.5','Rủi ro và cơ hội'],['8.6','Cải tiến'],['8.6.2','Phản hồi người sử dụng'],['8.7','Hành động khắc phục'],['8.8.2','Chỉ số chất lượng'],['8.8.3','Đánh giá nội bộ'],['8.9','Xem xét của lãnh đạo']];
 
 function guessCat(t){const n=norm((t.work||'')+' '+(t.name||''));if(/rui ro|su co/.test(n))return'rr';if(/poct/.test(n))return'poct';if(/bao tri|thiet bi|cobas|au5800/.test(n))return'tb';if(/truc|kpi|nhan su/.test(n))return'ns';if(/bao cao/.test(n))return'bc';if(/chi so|chat luong/.test(n))return'cl';if(/ca nhan|ban lam viec/.test(n))return'cn';return'khac'}
@@ -764,11 +781,12 @@ function resetFilters(){$('#fQ').value='';$('#fDept').value='';$('#fPri').value=
 function renderBoard(){
   fillMonth();
   const q=norm($('#fQ').value),m=$('#fMonth').value,d=$('#fDept').value,p=$('#fPri').value,pr={Cao:0,'Trung bình':1,'Thấp':2};
-  const list=S.tasks.filter(t=>(!m||t.month===m)&&(!d||t.dept===d)&&(!p||t.priority===p)&&(!q||norm([t.title,t.iso,t.tccs,t.note,t.dept].join(' ')).includes(q)));
+  const list=curList=S.tasks.filter(t=>(!m||t.month===m)&&(!d||t.dept===d)&&(!p||t.priority===p)&&(!q||norm([t.title,t.iso,t.tccs,t.note,t.dept].join(' ')).includes(q)));
   $('#board').innerHTML=Object.entries(STATUS).map(([k,v],i)=>{const a=list.filter(t=>t.status===k).sort((x,y)=>(pr[x.priority]??1)-(pr[y.priority]??1)||(x.due||'9').localeCompare(y.due||'9'));
-    return`<div class="col" data-st="${k}"><div class="col-h"><div><i class="dot" style="background:${ST_COLOR[k]}"></i>${v}</div><span>${a.length}</span></div>${a.map(t=>`<div class="task p-${(t.priority||'Trung').split(' ')[0]} ${k==='done'?'done':''}" draggable="true" data-id="${t.id}"><div class="t" onclick="editTask('${t.id}')">${esc(t.title)}</div><div>${taskChips(t)}${t.source&&t.source!=='manual'?`<span class="chip">${SRC[t.source]||''}</span>`:''}</div><div class="mv"><button class="btn sm d" title="Xóa" aria-label="Xóa" onclick="delTask('${t.id}')">🗑</button><span class="sp"></span>${i>0?`<button class="btn sm" aria-label="Lùi trạng thái" onclick="move('${t.id}',-1)">◀</button>`:''}${i<2?`<button class="btn sm" aria-label="Tiến trạng thái" onclick="move('${t.id}',1)">▶</button>`:''}</div></div>`).join('')||'<div class="empty small">Trống</div>'}</div>`}).join('');
+    return`<div class="col" data-st="${k}"><div class="col-h"><div><i class="dot" style="background:${ST_COLOR[k]}"></i>${v}</div><span>${a.length}</span></div>${a.map(t=>`<div class="task p-${(t.priority||'Trung').split(' ')[0]} ${k==='done'?'done':''} ${sel.has(t.id)?'picked':''}" draggable="true" data-id="${t.id}">${selMode?`<input type="checkbox" class="sk" ${sel.has(t.id)?'checked':''} onclick="event.stopPropagation();tgSel('${t.id}',this.checked)">`:''}<div class="t" onclick="${selMode?`tgSel('${t.id}')`:`editTask('${t.id}')`}">${esc(t.title)}</div><div>${taskChips(t)}${t.source&&t.source!=='manual'?`<span class="chip">${SRC[t.source]||''}</span>`:''}</div><div class="mv"><button class="btn sm" title="Nhân bản" aria-label="Nhân bản" onclick="dupTask('${t.id}')">⧉</button><button class="btn sm d" title="Xóa" aria-label="Xóa" onclick="delTask('${t.id}')">🗑</button><span class="sp"></span>${i>0?`<button class="btn sm" aria-label="Lùi trạng thái" onclick="move('${t.id}',-1)">◀</button>`:''}${i<2?`<button class="btn sm" aria-label="Tiến trạng thái" onclick="move('${t.id}',1)">▶</button>`:''}</div></div>`).join('')||'<div class="empty small">Trống</div>'}</div>`}).join('');
   $$('.task').forEach(el=>el.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',el.dataset.id)));
   $$('.col').forEach(c=>{c.addEventListener('dragover',e=>{e.preventDefault();c.classList.add('drag')});c.addEventListener('dragleave',()=>c.classList.remove('drag'));c.addEventListener('drop',e=>{e.preventDefault();c.classList.remove('drag');setStatus(e.dataTransfer.getData('text/plain'),c.dataset.st)})});
+  updSelBar();
 }
 function move(id,dir){const ks=Object.keys(STATUS),t=S.tasks.find(x=>x.id===id);if(t)setStatus(id,ks[Math.max(0,Math.min(2,ks.indexOf(t.status)+dir))])}
 function setStatus(id,st){const t=S.tasks.find(x=>x.id===id);if(!t||!STATUS[st])return;t.status=st;if(st==='done'){t.doneDate=today();if(t.msId){const a=S.tools.find(x=>x.id===t.toolId),m=a&&a.milestones.find(x=>x.id===t.msId);if(m)m.done=true}}else delete t.doneDate;save();render()}
@@ -933,6 +951,65 @@ function openModal(h){$('#modal').innerHTML=h;$('#mask').classList.add('on');doc
 function closeModal(){$('#mask').classList.remove('on');document.body.style.overflow=''}
 $('#mask').addEventListener('click',e=>{if(e.target.id==='mask')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+
+/* ============ NÂNG CẤP: XÓA/HOÀN TÁC, CHỌN NHIỀU, NHẬP-XUẤT EXCEL ============ */
+let curList=[],selMode=false;const sel=new Set();
+function toastU(m,fn){const t=$('#toast');t.innerHTML=esc(m)+' <button class="btn sm" id="tUndo">↩ Hoàn tác</button>';$('#tUndo').onclick=fn;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),9000)}
+function removeTasks(ids,quiet){const set=new Set(ids),rm=S.tasks.filter(t=>set.has(t.id)),keys=[];
+  rm.forEach(t=>{if(t.originKey)Object.keys(S.accepted).forEach(m=>{const a=S.accepted[m]||[];if(a.includes(t.originKey)){S.accepted[m]=a.filter(k=>k!==t.originKey);keys.push([m,t.originKey])}})});
+  S.tasks=S.tasks.filter(t=>!set.has(t.id));sel.clear();closeModal();save();render();
+  if(!quiet)toastU('Đã xóa '+rm.length+' việc',()=>{S.tasks.push(...rm);keys.forEach(([m,k])=>(S.accepted[m]=S.accepted[m]||[]).push(k));save();render();toast('Đã hoàn tác')})}
+delTask=function(id){removeTasks([id])};
+function dupTask(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;const c=Object.assign({},t,{id:uid(),status:'todo',created:today(),title:t.title+' (bản sao)'});delete c.doneDate;delete c.originKey;delete c.msId;delete c.carriedFrom;S.tasks.push(c);save();render();toast('Đã nhân bản – bấm vào thẻ để sửa')}
+function toggleSel(){selMode=!selMode;if(!selMode)sel.clear();renderBoard()}
+function tgSel(id,v){v=v===undefined?!sel.has(id):v;v?sel.add(id):sel.delete(id);renderBoard()}
+function selAll(){curList.forEach(t=>sel.add(t.id));renderBoard()}
+function updSelBar(){const b=$('#selBar');b.classList.toggle('hide',!selMode);$('#btnSel').textContent=selMode?'✕ Thoát chọn':'☑ Chọn nhiều';if(selMode)b.innerHTML=`<b>${sel.size}</b> đã chọn <button class="btn sm" onclick="selAll()">Chọn tất cả đang hiện (${curList.length})</button><button class="btn sm" onclick="sel.clear();renderBoard()">Bỏ chọn</button><span class="sp"></span><button class="btn sm" onclick="bulkEdit()" ${sel.size?'':'disabled'}>✎ Sửa hàng loạt</button><button class="btn sm d" onclick="bulkDel()" ${sel.size?'':'disabled'}>🗑 Xóa</button>`}
+function bulkDel(){if(sel.size)removeTasks([...sel])}
+function bulkEdit(){const o=(a,f)=>'<option value="">— Giữ nguyên —</option>'+a.map(f).join('');
+  openModal(`<h3>Sửa ${sel.size} việc đã chọn</h3><div class="grid g2" style="gap:12px"><label class="f">Trạng thái<select id="bkSt">${o(Object.entries(STATUS),([k,v])=>`<option value="${k}">${v}</option>`)}</select></label><label class="f">Bộ phận<select id="bkDept">${o(DEPTS,d=>`<option>${d}</option>`)}</select></label><label class="f">Ưu tiên<select id="bkPri">${o(PRIS,p=>`<option>${p}</option>`)}</select></label><label class="f">Chuyển sang tháng<input type="month" id="bkMonth"></label><label class="f">Dời hạn chót (± ngày)<input type="number" id="bkShift" placeholder="vd: 7 hoặc -3"></label></div><div class="row"><span class="sp"></span><button class="btn" onclick="closeModal()">Hủy</button><button class="btn p" onclick="applyBulk()">Áp dụng</button></div>`)}
+function applyBulk(){const st=$('#bkSt').value,dp=$('#bkDept').value,pr=$('#bkPri').value,mo=$('#bkMonth').value,sh=parseInt($('#bkShift').value)||0,ids=[...sel];
+  S.tasks.filter(t=>sel.has(t.id)).forEach(t=>{if(dp)t.dept=dp;if(pr)t.priority=pr;if(mo){t.month=mo;if(t.due)t.due=dateIn(mo,+t.due.slice(8))}if(sh&&t.due){const d=new Date(t.due+'T00:00:00');d.setDate(d.getDate()+sh);t.due=isoOf(d);if(!mo)t.month=t.due.slice(0,7)}});
+  closeModal();if(st)ids.forEach(id=>setStatus(id,st));else{save();render()}toast('Đã cập nhật '+ids.length+' việc')}
+function cleanDone(){const m=$('#fMonth').value,a=S.tasks.filter(t=>t.status==='done'&&(!m||t.month===m));if(!a.length){toast('Không có việc đã xong để dọn');return}
+  if(!confirm(`Xóa ${a.length} việc đã xong${m?' của tháng '+fmtM(m):''}?\nCác việc này sẽ không còn trong báo cáo tháng (có thể hoàn tác ngay sau đó). Nên xuất Excel hoặc báo cáo trước.`))return;removeTasks(a.map(t=>t.id))}
+$('#qAdd').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;S.tasks.push({id:uid(),title:v,dept:$('#fDept').value||'Toàn khoa',iso:'',tccs:'',due:'',month:$('#fMonth').value||curMonth(),priority:$('#fPri').value||'Trung bình',status:'todo',note:'',source:'manual',created:today()});e.target.value='';save();render()});
+
+/* ----- Nhập / xuất Excel ----- */
+const IMP_H=['Nội dung công việc','Bộ phận','Ưu tiên','Trạng thái','Hạn chót','Tháng kế hoạch','ISO 15189:2022','TCCS 01:2026/BYT','Ứng dụng liên quan','Ghi chú'];
+const IMP_RX=[['title',/noi dung|cong viec|ten viec|title/],['dept',/bo phan|dept/],['pri',/uu tien/],['st',/trang thai/],['due',/^han|han chot|deadline/],['month',/^thang|ke hoach/],['iso',/iso/],['tccs',/tccs/],['app',/ung dung/],['note',/ghi chu|note/]];
+function saveSheet(name,aoa){if(window.XLSX){const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[60,12,12,12,12,14,14,30,24,30].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cong viec');XLSX.writeFile(wb,name+'.xlsx')}else download(name+'.csv',new Blob(['\ufeff'+aoa.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv'}))}
+const taskRow=t=>[t.title,t.dept,t.priority,STATUS[t.status],fmtD(t.due),fmtM(t.month),t.iso,t.tccs,(S.tools.find(x=>x.id===t.toolId)||{}).name||'',t.note];
+function exportXlsx(){const l=sel.size?S.tasks.filter(t=>sel.has(t.id)):curList;if(!l.length){toast('Không có việc nào để xuất');return}saveSheet('Cong_viec_'+stamp(),[IMP_H,...l.map(taskRow)]);toast(`Đã xuất ${l.length} việc (theo bộ lọc/lựa chọn hiện tại)`)}
+function tplFile(){saveSheet('Mau_nhap_cong_viec',[IMP_H,['Rà soát hồ sơ bảo trì thiết bị tháng này','Sinh hóa','Cao','Cần làm','28/'+curMonth().slice(5)+'/'+curMonth().slice(0,4),fmtM(curMonth()),'6.4','','','Ví dụ – xóa dòng này trước khi nhập'],['Tổng hợp chỉ số chất lượng','Toàn khoa','Trung bình','Đang làm','','','8.8.2','','','']])}
+function parseCSV(t){t=t.replace(/^\ufeff/,'');const l=t.split('\n')[0],d=(l.match(/;/g)||[]).length>(l.match(/,/g)||[]).length?';':',',r=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==d){row.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;row.push(c);r.push(row);row=[];c=''}else c+=ch}if(c||row.length){row.push(c);r.push(row)}return r}
+async function fileRows(f){const csv=/\.csv$/i.test(f.name);
+  if(window.XLSX){const wb=csv?XLSX.read(await f.text(),{type:'string'}):XLSX.read(await f.arrayBuffer(),{type:'array'});return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''})}
+  if(!csv)throw new Error('chưa tải được thư viện đọc Excel (cần mạng) – hãy lưu file dạng CSV UTF-8 rồi nhập lại');return parseCSV(await f.text())}
+const serial=v=>{const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())};
+const dateVal=v=>typeof v==='number'&&v>20000?serial(v):parseDateVN(v);
+function monthVal(v){if(typeof v==='number'&&v>20000)return serial(v).slice(0,7);v=String(v||'');let m=v.match(/(\d{4})-(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2]);m=v.match(/(\d{1,2})\s*[\/\-.]\s*(\d{4})/);return m?m[2]+'-'+pad(m[1]):''}
+function pickDept(v){const n=norm(v);return DEPTS.find(d=>norm(d)===n||norm(DEPT_FULL[d])===n)||DEPTS.find(d=>n&&(norm(d).includes(n)||n.includes(norm(d))))||'Toàn khoa'}
+let imp=null;
+function openImport(){openModal(`<h3>Nhập công việc từ Excel / CSV</h3><p class="small muted">Dòng đầu là tiêu đề cột; tự nhận diện các cột: ${IMP_H.join(', ')}. Chỉ cột “Nội dung” là bắt buộc. Ngày nhập dạng dd/mm/yyyy hoặc ô ngày của Excel.</p><div class="row"><label class="btn p">📂 Chọn file (.xlsx, .xls, .csv)<input type="file" id="impFile" accept=".xlsx,.xls,.csv" class="sr"></label><button class="btn" onclick="tplFile()">⬇ Tải file mẫu</button><span class="sp"></span><button class="btn" onclick="closeModal()">Đóng</button></div><div id="impOut" style="margin-top:14px"></div>`);$('#impFile').onchange=readImp}
+async function readImp(e){const f=e.target.files[0];e.target.value='';if(!f)return;const out=$('#impOut');let rows;
+  try{rows=(await fileRows(f)).filter(r=>r.some(c=>String(c).trim()))}catch(x){out.innerHTML='<div class="empty">Không đọc được file: '+esc(x.message)+'</div>';return}
+  const map={};(rows[0]||[]).forEach((h,i)=>{const n=norm(h),k=IMP_RX.find(([k,rx])=>map[k]===undefined&&rx.test(n));if(k)map[k[0]]=i});
+  if(map.title===undefined){out.innerHTML='<div class="empty">Không thấy cột “Nội dung công việc”. Hãy kiểm tra dòng tiêu đề hoặc tải file mẫu.</div>';return}
+  const g=(r,k)=>map[k]===undefined?'':r[map[k]],dm=$('#fMonth').value||curMonth();
+  const have=new Set(S.tasks.map(t=>norm(t.title)+'|'+t.month));
+  imp=rows.slice(1).map(r=>{const title=String(g(r,'title')).trim();if(!title)return null;const due=dateVal(g(r,'due')),sn=norm(g(r,'st')),pn=norm(g(r,'pri')),app=norm(g(r,'app'));
+    const t={id:uid(),title,dept:pickDept(g(r,'dept')),priority:/cao/.test(pn)?'Cao':/thap/.test(pn)?'Thấp':'Trung bình',status:/xong|hoan thanh|done/.test(sn)?'done':/dang/.test(sn)?'doing':'todo',due,month:monthVal(g(r,'month'))||(due?due.slice(0,7):''),iso:String(g(r,'iso')).trim(),tccs:String(g(r,'tccs')).trim(),note:String(g(r,'note')).trim(),source:'import',created:today(),toolId:(S.tools.find(x=>app&&norm(x.name)===app)||{}).id||''};
+    if(t.status==='done')t.doneDate=today();return t}).filter(Boolean);
+  out.innerHTML=`<div class="small"><b>${imp.length}</b> dòng hợp lệ. Cột nhận diện: ${Object.keys(map).length}/${IMP_H.length}.</div>
+  <div class="row" style="margin:8px 0"><label class="small">Tháng mặc định (dòng thiếu tháng/hạn) <input type="month" id="impMonth" value="${dm}" style="width:auto"></label><label class="small"><input type="checkbox" id="impSkip" checked style="width:auto"> Bỏ qua việc trùng nội dung + tháng</label></div>
+  <div class="scroll"><table class="imp-t"><tr><th>Nội dung</th><th>Bộ phận</th><th>Ưu tiên</th><th>Trạng thái</th><th>Hạn</th><th>Tháng</th></tr>${imp.slice(0,10).map(t=>`<tr class="${have.has(norm(t.title)+'|'+(t.month||dm))?'dup':''}"><td>${esc(t.title)}</td><td>${t.dept}</td><td>${t.priority}</td><td>${STATUS[t.status]}</td><td>${fmtD(t.due)}</td><td>${fmtM(t.month||dm)}</td></tr>`).join('')}</table></div>${imp.length>10?`<div class="small muted">… và ${imp.length-10} dòng nữa (dòng mờ = trùng).</div>`:''}
+  <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn p" onclick="confirmImp()" ${imp.length?'':'disabled'}>✔ Nhập ${imp.length} việc</button></div>`}
+function confirmImp(){const dm=$('#impMonth').value||curMonth(),skip=$('#impSkip').checked,have=new Set(S.tasks.map(t=>norm(t.title)+'|'+t.month)),add=[];
+  imp.forEach(t=>{t.month=t.month||dm;if(!t.due&&false)t.due='';const k=norm(t.title)+'|'+t.month;if(skip&&have.has(k))return;have.add(k);add.push(t)});
+  S.tasks.push(...add);const ids=add.map(t=>t.id),sk=imp.length-add.length;imp=null;closeModal();save();render();
+  toastU(`Đã nhập ${add.length} việc${sk?`, bỏ qua ${sk} việc trùng`:''}`,()=>removeTasks(ids,true)||toast('Đã hoàn tác việc vừa nhập'))}
 
 /* ============ KHỞI ĐỘNG ============ */
 save();render();route();
