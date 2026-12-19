@@ -232,7 +232,37 @@ label.f>input,label.f>select,label.f>textarea{margin-top:4px;font-weight:400;col
 .sg{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;margin-bottom:8px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s}
 .sg:hover{border-color:var(--aqua)}
 .sg.sel{border-color:var(--teal);background:var(--aqua-50)}
-.sg input{width:19px;height:19px;margin-top:2px;flex:none;accent-color:var(--teal)}
+.sg>input[type=checkbox]{width:19px;height:19px;margin-top:6px;flex:none;accent-color:var(--teal)}
+.sg .sg-t{display:block;width:100%;min-height:38px;resize:vertical;font-weight:600;font-size:14.5px;line-height:1.4;padding:7px 10px;border-color:transparent;background:transparent;field-sizing:content}
+.sg .sg-t:hover{border-color:var(--bd);background:#fff}
+.sg .sg-t:focus{background:#fff}
+.sg .sg-ctl{width:auto;padding:4px 8px;font-size:13px;height:auto;border-radius:8px}
+.sg-view{display:inline-flex;border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:#fff;margin-bottom:14px}
+.sg-view button{border:0;background:transparent;padding:9px 18px;font-weight:700;font-size:14px;cursor:pointer;color:var(--ink)}
+.sg-view button.on{background:var(--teal);color:#fff}
+.yr-wrap{overflow:auto;border:1px solid var(--bd);border-radius:14px;background:#fff;max-height:70vh}
+table.yr{border-collapse:separate;border-spacing:0;width:100%;min-width:980px;font-size:13px}
+table.yr th,table.yr td{border-bottom:1px solid var(--bd);padding:6px 4px;text-align:center;vertical-align:middle}
+table.yr thead th{position:sticky;top:0;background:#F4F8F8;z-index:3;font-size:12px}
+table.yr th.nm,table.yr td.nm{text-align:left;position:sticky;left:0;background:#fff;z-index:2;min-width:300px;max-width:360px;padding:8px 10px;border-right:1px solid var(--bd)}
+table.yr thead th.nm{background:#F4F8F8;z-index:4}
+table.yr .gh td{background:var(--aqua-50);font-weight:800;color:var(--teal-d);text-transform:uppercase;font-size:12px;letter-spacing:.6px;text-align:left;padding:8px 10px;position:sticky;left:0}
+table.yr .mh button{border:0;background:transparent;font-weight:800;cursor:pointer;color:var(--teal-d);padding:2px 4px;border-radius:8px;line-height:1.2}
+table.yr .mh button small{display:block;font-weight:600;color:var(--mut);font-size:11px}
+table.yr .mh.plan{background:var(--teal)!important}
+table.yr .mh.plan button,table.yr .mh.plan small{color:#fff}
+table.yr td.plan{background:var(--aqua-50)}
+table.yr .c{width:26px;height:26px;border-radius:50%;border:2px solid transparent;background:transparent;cursor:pointer;display:inline-grid;place-items:center;font-size:12px;font-weight:800;color:#fff;padding:0}
+table.yr .c.hi{background:var(--red)}table.yr .c.me{background:var(--org)}table.yr .c.lo{background:#94A3B8}
+table.yr .c.ok{background:var(--grn)}
+table.yr .c.skip{background:#fff;border-color:#CBD5E1;color:#94A3B8;text-decoration:line-through}
+table.yr .c.pick{box-shadow:0 0 0 3px var(--teal)}
+table.yr .c:hover{transform:scale(1.12)}
+table.yr .tt{font-weight:600;line-height:1.35}
+table.yr .ac{white-space:nowrap;width:78px}
+.yr-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin:10px 0}
+.yr-leg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
 .sg.taken{opacity:.55;cursor:default}
 .sg .t{font-weight:600}
 .sg-grp{font-size:12px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.8px;margin:16px 0 8px}
@@ -473,9 +503,10 @@ footer b{color:#fff}
       <label class="small muted" style="display:flex;gap:8px;align-items:center;font-weight:600">Tháng kế hoạch <input type="month" id="sgMonth" style="width:auto"></label>
       <label class="small muted" style="display:flex;gap:8px;align-items:center;font-weight:600">Sắp xếp <select id="sgSort" style="width:auto"><option value="grp">Theo nhóm → ưu tiên → hạn</option><option value="pri">Gộp tất cả → ưu tiên → hạn</option></select></label>
     </div>
+    <div class="sg-view" id="sgView"></div>
     <div class="sg-tabs" id="sgTabs"></div>
     <div id="sgList"></div>
-    <div class="sticky-act">
+    <div class="sticky-act" id="sgBar">
       <span id="sgCount" class="small muted">Chưa chọn việc nào</span><span class="sp"></span>
       <button class="btn sm" onclick="sgAll(true)">Chọn tất cả</button>
       <button class="btn sm" onclick="sgAll(false)">Bỏ chọn</button>
@@ -818,7 +849,7 @@ function saveTask(id){const title=$('#mkTitle').value.trim();if(!title){toast('N
 function delTask(id){if(!confirm('Xóa công việc này?'))return;S.tasks=S.tasks.filter(x=>x.id!==id);save();closeModal();render()}
 
 /* ============ GỢI Ý ============ */
-let sgSel=new Set(),sgTab='all',sgEdit={},sgSort='grp';
+let sgSel=new Set(),sgTab='all',sgEdit={},sgSort='grp',sgView='month';
 $('#sgMonth').addEventListener('change',()=>{sgSel.clear();sgEdit={};renderSg()});
 function buildSg(tm,showAll){
   const m=+tm.slice(5,7),taken=new Set(S.accepted[tm]||[]),out=[],day=S.settings.day;
@@ -833,28 +864,69 @@ function buildSg(tm,showAll){
 const SG_G={carry:'↪ Chưa xong, chuyển sang',ISO:'📘 Lịch QMS ISO 15189:2022',TCCS:'🏥 TCCS 01:2026/BYT',tool:'🛠 Mốc ứng dụng đang làm'};
 const PRK={Cao:0,'Trung bình':1,'Thấp':2},ePri=s=>(sgEdit[s.key]&&sgEdit[s.key].priority)||s.priority,eDue=s=>(sgEdit[s.key]&&sgEdit[s.key].due)||s.due;
 const sgCmp=(a,b)=>(a.taken-b.taken)||((PRK[ePri(a)]??1)-(PRK[ePri(b)]??1))||String(eDue(a)).localeCompare(String(eDue(b)));
-function sgSet(k,f,v){(sgEdit[k]=sgEdit[k]||{})[f]=v;if(f!=='title')renderSg()}
+function sgSet(k,f,v){(sgEdit[k]=sgEdit[k]||{})[f]=v;if(f==='priority'||f==='due')renderSg()}
 function dismissSg(k){S.dismissed[k]=1;sgSel.delete(k);delete sgEdit[k];save();render();toast('Đã bỏ qua gợi ý – có thể hiện lại ở cuối danh sách')}
 function restoreDis(){buildSg($('#sgMonth').value,true).forEach(s=>delete S.dismissed[s.key]);save();render()}
 $('#sgSort').onchange=e=>{sgSort=e.target.value;renderSg()};
 function sgItem(s,flat){const k=s.key,ed=Object.assign({},s,sgEdit[k]||{});
   return`<div class="sg ${s.taken?'taken':''} ${sgSel.has(k)?'sel':''}"><input type="checkbox" data-key="${esc(k)}" ${s.taken?'disabled checked':sgSel.has(k)?'checked':''}><div style="flex:1;min-width:0">
-  ${s.taken?`<div class="t">${esc(s.title)} <span class="chip ok">Đã nhận</span></div>`:`<input class="sg-t" value="${esc(ed.title)}" oninput="sgSet('${k}','title',this.value)" aria-label="Nội dung công việc (sửa được)">`}
-  <div class="row" style="gap:6px;margin:4px 0;flex-wrap:wrap"><span class="chip dept">${esc(s.dept)}</span>${s.iso?`<span class="chip iso">ISO ${esc(s.iso)}</span>`:''}${flat?`<span class="chip">${SG_G[s.group]}</span>`:''}
-  ${s.taken?priChip(s.priority)+`<span class="chip">Hạn ${fmtD(s.due)}</span>`:`<select class="sm" aria-label="Ưu tiên" onchange="sgSet('${k}','priority',this.value)" style="width:auto;padding:3px 6px">${PRIS.map(p=>`<option ${p===ed.priority?'selected':''}>${p}</option>`).join('')}</select><input type="date" aria-label="Hạn chót" value="${esc(ed.due)}" onchange="sgSet('${k}','due',this.value)" style="width:auto;padding:3px 6px">${ed.due&&ed.due<today()?'<span class="chip late">Hạn đã qua</span>':''}<span class="sp"></span><button class="btn sm" onclick="dismissSg('${k}')" title="Không đưa vào kế hoạch">✕ Bỏ qua</button>`}</div>
+  ${s.taken?`<div class="t">${esc(s.title)} <span class="chip ok">Đã nhận</span></div>`:`<textarea class="sg-t" rows="2" oninput="sgSet('${k}','title',this.value)" aria-label="Nội dung công việc (sửa được)" title="Bấm để sửa nội dung công việc">${esc(ed.title)}</textarea>`}
+  <div class="row" style="gap:6px;margin:4px 0;flex-wrap:wrap">${s.taken?`<span class="chip dept">${esc(s.dept)}</span>`:`<select class="sg-ctl" aria-label="Bộ phận" onchange="sgSet('${k}','dept',this.value)">${DEPTS.map(d=>`<option ${d===ed.dept?'selected':''}>${d}</option>`).join('')}</select>`}${s.iso?`<span class="chip iso">ISO ${esc(s.iso)}</span>`:''}${flat?`<span class="chip">${SG_G[s.group]}</span>`:''}
+  ${s.taken?priChip(s.priority)+`<span class="chip">Hạn ${fmtD(s.due)}</span>`:`<select class="sg-ctl" aria-label="Ưu tiên" onchange="sgSet('${k}','priority',this.value)">${PRIS.map(p=>`<option ${p===ed.priority?'selected':''}>${p}</option>`).join('')}</select><input class="sg-ctl" type="date" aria-label="Hạn chót" value="${esc(ed.due)}" onchange="sgSet('${k}','due',this.value)">${ed.due&&ed.due<today()?'<span class="chip late">Hạn đã qua</span>':''}<span class="sp"></span><button class="btn sm" onclick="dismissSg('${k}')" title="Không đưa vào kế hoạch">✕ Bỏ qua</button>`}</div>
   <div class="small muted">${esc(s.info)}</div></div></div>`}
 function renderSg(){
   const inp=$('#sgMonth');if(!inp.value)inp.value=addMonth(curMonth(),1);const tm=inp.value,all=buildSg(tm);
   const cnt=g=>all.filter(s=>(g==='all'||s.group===g)&&!s.taken).length,nDis=buildSg(tm,true).filter(s=>S.dismissed[s.key]).length;
   $('#sgSort').value=sgSort;
+  $('#sgView').innerHTML=[['month','📋 Chọn việc theo tháng'],['year','🗓 Tổng quan cả năm']].map(([k,v])=>`<button class="${sgView===k?'on':''}" onclick="sgView='${k}';renderSg()">${v}</button>`).join('');
+  $('#sgBar').classList.toggle('hide',sgView==='year');
+  if(sgView==='year'){$('#sgTabs').innerHTML='';$('#sgList').innerHTML=yearHtml(tm);return}
   $('#sgTabs').innerHTML=[['all','Tất cả'],...Object.entries(SG_G)].map(([k,v])=>`<button class="${sgTab===k?'on':''}" onclick="sgTab='${k}';renderSg()">${v} · ${cnt(k)}</button>`).join('');
   const flat=sgTab==='all'&&sgSort==='pri',groups=sgTab==='all'?(flat?['*']:Object.keys(SG_G)):[sgTab];
   $('#sgList').innerHTML=groups.map(g=>{const a=(g==='*'?all.slice():all.filter(s=>s.group===g)).sort(sgCmp);if(!a.length)return sgTab==='all'?'':'<div class="empty">Không có gợi ý trong nhóm này.</div>';
     return`<div class="sg-grp">${g==='*'?'⭐ Tất cả – ưu tiên cao lên trước, rồi theo hạn':SG_G[g]+` <button class="btn sm" style="margin-left:6px;text-transform:none;letter-spacing:0" onclick="sgGroup('${g}')">Chọn cả nhóm</button>`}</div>`+a.map(x=>sgItem(x,flat)).join('')}).join('')||'<div class="empty">Không có gợi ý cho tháng này.</div>';
   if(nDis)$('#sgList').insertAdjacentHTML('beforeend',`<div class="small muted" style="margin:14px 0">Đã bỏ qua ${nDis} gợi ý. <button class="btn sm" onclick="restoreDis()">↺ Hiện lại</button></div>`);
+  $$('#sgList .sg:not(.taken)').forEach(r=>r.addEventListener('click',e=>{if(e.target.closest('textarea,select,input,button,label'))return;const cb=r.querySelector('input[data-key]');cb.checked=!cb.checked;cb.dispatchEvent(new Event('change'))}));
   $$('#sgList input[data-key]').forEach(cb=>cb.addEventListener('change',()=>{cb.checked?sgSel.add(cb.dataset.key):sgSel.delete(cb.dataset.key);cb.closest('.sg').classList.toggle('sel',cb.checked);sgCount()}));
   sgCount();
 }
+
+/* ---- Tổng quan cả năm ---- */
+function yearHtml(tm){
+  const y=tm.slice(0,4),cur=curMonth(),all=S.calendar,act=all.filter(c=>c.active!==false),off=all.filter(c=>c.active===false);
+  const mk=m=>y+'-'+pad(m),key=(c,m)=>'cal:'+c.id+':'+mk(m);
+  const isTaken=(c,m)=>(S.accepted[mk(m)]||[]).includes(key(c,m))||S.tasks.some(t=>t.originKey===key(c,m));
+  const cls=p=>p==='Cao'?'hi':p==='Thấp'?'lo':'me';
+  const M=[1,2,3,4,5,6,7,8,9,10,11,12];
+  const head='<tr><th class="nm">Công việc định kỳ (năm '+y+')</th>'+M.map(m=>{const n=act.filter(c=>(c.months||[]).includes(m)).length,d=act.filter(c=>(c.months||[]).includes(m)&&isTaken(c,m)).length;return`<th class="mh ${mk(m)===tm?'plan':''}"><button onclick="sgGoMonth(${m})" title="Mở danh sách tháng ${m}">T${m}<small>${d}/${n}</small></button></th>`}).join('')+'<th></th></tr>';
+  const grp=(src,label)=>{const a=act.filter(c=>c.source===src);if(!a.length)return'';
+    return`<tr class="gh"><td colspan="14">${label} · ${a.length} việc</td></tr>`+a.map(c=>`<tr><td class="nm"><div class="tt">${esc(c.title)||'<i>(chưa có nội dung)</i>'}</div><div>${c.iso?`<span class="chip iso">ISO ${esc(c.iso)}</span>`:''}<span class="chip ${cls(c.priority)}">${esc(c.priority||'Trung bình')}</span><span class="chip">${freqText(c.months)} · hạn ngày ${c.day||28}</span></div></td>`+M.map(m=>{const on=(c.months||[]).includes(m);if(!on)return`<td class="${mk(m)===tm?'plan':''}"></td>`;const k=key(c,m),t=isTaken(c,m),sk=(S.dismissed||{})[k];
+      const st=t?'ok':sk?'skip':cls(c.priority),tx=t?'✔':sk?'✕':'',tip=(t?'Đã nhận vào tháng '+m:sk?'Đã bỏ qua tháng '+m:'Tháng '+m+' – bấm để chọn việc này');
+      return`<td class="${mk(m)===tm?'plan':''}"><button class="c ${st} ${sgSel.has(k)?'pick':''}" title="${tip}" onclick="sgPick('${c.id}',${m})">${tx}</button></td>`}).join('')+`<td class="ac"><button class="btn sm" title="Sửa" aria-label="Sửa" onclick="editCal('${c.id}')">✎</button> <button class="btn sm d" title="Loại khỏi kế hoạch cả năm" aria-label="Loại" onclick="offCal('${c.id}')">✕</button></td></tr>`).join('')};
+  const tools=[];S.tools.filter(t=>!['done','pause'].includes(t.status)).forEach(a=>(a.milestones||[]).filter(ms=>!ms.done&&ms.due&&ms.due.slice(0,4)===y).forEach(ms=>tools.push({a,ms})));
+  const tl=tools.length?`<tr class="gh"><td colspan="14">🛠 Mốc ứng dụng đang làm · ${tools.length} mốc</td></tr>`+tools.map(({a,ms})=>{const m=+ms.due.slice(5,7);return`<tr><td class="nm"><div class="tt">${esc(ms.text)} – ${esc(a.name)}</div><div><span class="chip">Hạn ${fmtD(ms.due)}</span></div></td>`+M.map(x=>`<td class="${mk(x)===tm?'plan':''}">${x===m?`<button class="c hi" title="Bấm để mở tháng ${x}" onclick="sgGoMonth(${x})"></button>`:''}</td>`).join('')+'<td></td></tr>'}).join(''):'';
+  return`<p class="small muted" style="margin:0 0 10px">Mỗi chấm là một lần việc xuất hiện trong năm. Bấm vào chấm để chuyển sang tháng đó và chọn sẵn việc; bấm tiêu đề <b>T1…T12</b> để xem cả tháng. Số <b>đã nhận/tổng</b> hiện dưới mỗi tháng. Dùng ✎ để sửa hoặc ✕ để loại việc không còn phù hợp.</p>
+  <div class="yr-leg"><span><i style="background:var(--red)"></i>Ưu tiên cao</span><span><i style="background:var(--org)"></i>Trung bình</span><span><i style="background:#94A3B8"></i>Thấp</span><span><i style="background:var(--grn)"></i>Đã nhận vào kế hoạch</span><span><i style="background:#fff;border:2px solid #CBD5E1"></i>Đã bỏ qua tháng đó</span><span><i style="background:var(--aqua-50);border:1px solid var(--teal)"></i>Cột tháng đang lập kế hoạch</span></div>
+  <div class="yr-wrap"><table class="yr"><thead>${head}</thead><tbody>${grp('ISO','📘 Lịch QMS ISO 15189:2022')}${grp('TCCS','🏥 TCCS 01:2026/BYT')}${tl}</tbody></table></div>
+  ${off.length?`<div class="small muted" style="margin-top:12px">Đã loại khỏi kế hoạch (${off.length}): ${off.map(c=>`<span class="chip">${esc(c.title).slice(0,60)} <a href="#" onclick="event.preventDefault();onCal('${c.id}')">↺ dùng lại</a></span>`).join('')}</div>`:''}`;
+}
+function sgGoMonth(m){const y=$('#sgMonth').value.slice(0,4),v=y+'-'+pad(m);if(v!==$('#sgMonth').value){sgSel.clear();sgEdit={};$('#sgMonth').value=v}sgView='month';sgTab='all';renderSg();$('#goi-y').scrollIntoView({behavior:'smooth'})}
+function sgPick(id,m){const y=$('#sgMonth').value.slice(0,4),v=y+'-'+pad(m),k='cal:'+id+':'+v;if(v!==$('#sgMonth').value){sgSel.clear();sgEdit={};$('#sgMonth').value=v}
+  const it=buildSg(v,true).find(s=>s.key===k);if(it&&S.dismissed[k]){delete S.dismissed[k];save()}if(it&&!it.taken)sgSel.add(k);sgView='month';sgTab='all';renderSg();$('#goi-y').scrollIntoView({behavior:'smooth'})}
+function offCal(id){const c=S.calendar.find(x=>x.id===id);if(!c||!confirm('Loại việc này khỏi kế hoạch cả năm?\n\n'+c.title+'\n\n(Có thể dùng lại ở dưới bảng)'))return;c.active=false;closeModal();save();render();toast('Đã loại khỏi kế hoạch')}
+function onCal(id){const c=S.calendar.find(x=>x.id===id);if(c){c.active=true;save();render()}}
+function editCal(id){const c=S.calendar.find(x=>x.id===id);if(!c)return;
+  openModal(`<h3>Sửa việc định kỳ</h3>
+  <label class="f">Nội dung công việc<textarea id="ecT" rows="2">${esc(c.title)}</textarea></label>
+  <div class="grid g3" style="gap:12px"><label class="f">Bộ phận<select id="ecD">${DEPTS.map(d=>`<option ${d===(c.dept||'Toàn khoa')?'selected':''}>${d}</option>`).join('')}</select></label>
+  <label class="f">Ưu tiên<select id="ecP">${PRIS.map(p=>`<option ${p===c.priority?'selected':''}>${p}</option>`).join('')}</select></label>
+  <label class="f">Hạn (ngày trong tháng)<input id="ecDay" type="number" min="1" max="31" value="${c.day||28}"></label></div>
+  <div class="grid g2" style="gap:12px"><label class="f">Điều khoản ISO 15189:2022<input id="ecI" value="${esc(c.iso)}"></label><label class="f">Tiêu chí TCCS 01:2026/BYT<input id="ecC" value="${esc(c.tccs)}"></label></div>
+  <label class="f">Các tháng thực hiện (vd: 1-12 · 3,6,9,12 · 10)<input id="ecM" value="${monthsLabel(c.months)}"></label>
+  <div class="row"><button class="btn d" onclick="offCal('${id}')">Loại khỏi kế hoạch</button><span class="sp"></span><button class="btn" onclick="closeModal()">Hủy</button><button class="btn p" onclick="saveCalItem('${id}')">Lưu</button></div>`)}
+function saveCalItem(id){const c=S.calendar.find(x=>x.id===id);if(!c)return;const t=$('#ecT').value.trim(),m=parseMonths($('#ecM').value);if(!t){toast('Nhập nội dung công việc');return}if(!m.length){toast('Nhập ít nhất một tháng (1-12)');return}
+  Object.assign(c,{title:t,dept:$('#ecD').value,priority:$('#ecP').value,day:Math.min(31,Math.max(1,+$('#ecDay').value||28)),iso:$('#ecI').value.trim(),tccs:$('#ecC').value.trim(),months:m});closeModal();save();render();toast('Đã lưu')}
+
 function sgCount(){$('#sgCount').textContent=sgSel.size?`Đã chọn ${sgSel.size} việc cho tháng ${fmtM($('#sgMonth').value)}`:'Chưa chọn việc nào'}
 function sgAll(v){$$('#sgList input[data-key]:not(:disabled)').forEach(cb=>{cb.checked=v;v?sgSel.add(cb.dataset.key):sgSel.delete(cb.dataset.key);cb.closest('.sg').classList.toggle('sel',v)});sgCount()}
 function sgGroup(g){buildSg($('#sgMonth').value).filter(s=>s.group===g&&!s.taken).forEach(s=>sgSel.add(s.key));renderSg()}
