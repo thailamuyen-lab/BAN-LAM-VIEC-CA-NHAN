@@ -332,6 +332,9 @@ footer b{color:#fff}
 .task.picked{outline:2px solid var(--teal)}
 .toast.on{pointer-events:auto}.toast .btn{margin-left:10px;color:var(--ink)}
 .imp-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.imp-t td,.imp-t th{border:1px solid var(--bd);padding:4px 6px;text-align:left}.imp-t tr.dup{opacity:.5}
+
+.sg-t{width:100%;font-weight:700;border:1px dashed transparent;background:transparent;padding:2px 4px;border-radius:6px}
+.sg-t:hover,.sg-t:focus{border-color:var(--bd);background:#fff}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 </head>
@@ -468,6 +471,7 @@ footer b{color:#fff}
     <div class="sh">
       <div class="tx"><div class="kicker">03 · Lập kế hoạch</div><h2>Gợi ý công việc tháng kế tiếp</h2><p>Tổng hợp từ lịch QMS định kỳ ISO 15189:2022, TCCS 01:2026/BYT, việc chưa xong và mốc của các ứng dụng đang làm. Chỉ cần tích chọn rồi bấm “Nhận việc”.</p></div>
       <label class="small muted" style="display:flex;gap:8px;align-items:center;font-weight:600">Tháng kế hoạch <input type="month" id="sgMonth" style="width:auto"></label>
+      <label class="small muted" style="display:flex;gap:8px;align-items:center;font-weight:600">Sắp xếp <select id="sgSort" style="width:auto"><option value="grp">Theo nhóm → ưu tiên → hạn</option><option value="pri">Gộp tất cả → ưu tiên → hạn</option></select></label>
     </div>
     <div class="sg-tabs" id="sgTabs"></div>
     <div id="sgList"></div>
@@ -678,7 +682,7 @@ function seed(){const tools=seedApps();return{version:2,settings:{hospital:'BỆ
 /* ============ LƯU TRỮ ============ */
 const KEY='qlcv_canhan_v2';
 function load(){try{const r=localStorage.getItem(KEY)||localStorage.getItem('banlamviec_kxn_v1');if(r)return JSON.parse(r)}catch(e){}return null}
-function fix(d){const b=seed();d.settings=Object.assign(b.settings,d.settings||{});d.tools=d.tools||[];d.tasks=d.tasks||[];d.calendar=d.calendar&&d.calendar.length?d.calendar:b.calendar;d.accepted=d.accepted||{};
+function fix(d){const b=seed();d.settings=Object.assign(b.settings,d.settings||{});d.tools=d.tools||[];d.tasks=d.tasks||[];d.calendar=d.calendar&&d.calendar.length?d.calendar:b.calendar;d.accepted=d.accepted||{};d.dismissed=d.dismissed||{};
   d.tools.forEach(t=>{t.milestones=t.milestones||[];if(!t.cat)t.cat=guessCat(t);t.work=t.work||'';});
   d.tasks.forEach(t=>{if(!t.month)t.month=t.due?t.due.slice(0,7):curMonth();if(!t.status)t.status='todo';if(!t.dept)t.dept='Toàn khoa'});return d}
 let S=fix(load()||seed());
@@ -814,25 +818,40 @@ function saveTask(id){const title=$('#mkTitle').value.trim();if(!title){toast('N
 function delTask(id){if(!confirm('Xóa công việc này?'))return;S.tasks=S.tasks.filter(x=>x.id!==id);save();closeModal();render()}
 
 /* ============ GỢI Ý ============ */
-let sgSel=new Set(),sgTab='all';
-$('#sgMonth').addEventListener('change',()=>{sgSel.clear();renderSg()});
-function buildSg(tm){
+let sgSel=new Set(),sgTab='all',sgEdit={},sgSort='grp';
+$('#sgMonth').addEventListener('change',()=>{sgSel.clear();sgEdit={};renderSg()});
+function buildSg(tm,showAll){
   const m=+tm.slice(5,7),taken=new Set(S.accepted[tm]||[]),out=[],day=S.settings.day;
   S.calendar.filter(c=>c.active!==false&&(c.months||[]).includes(m)).forEach(c=>{const key='cal:'+c.id+':'+tm;out.push({key,group:c.source,title:c.title,dept:c.dept||'Toàn khoa',iso:c.iso,tccs:c.tccs,priority:c.priority||'Trung bình',due:dateIn(tm,c.day||day),info:freqText(c.months)+(c.tccs?' · '+c.tccs:''),taken:taken.has(key)||S.tasks.some(t=>t.originKey===key)})});
   S.tasks.filter(t=>t.status!=='done'&&t.month<tm).sort((a,b)=>(a.due||'').localeCompare(b.due||'')).forEach(t=>out.push({key:'carry:'+t.id,group:'carry',taskId:t.id,title:t.title,dept:t.dept,iso:t.iso,tccs:t.tccs,priority:t.priority,due:t.due&&t.due>=tm+'-01'?t.due:dateIn(tm,day),info:'Thuộc tháng '+fmtM(t.month)+' · '+STATUS[t.status]+(t.due?' · hạn cũ '+fmtD(t.due):''),taken:false}));
   S.tools.filter(t=>!['done','pause'].includes(t.status)).forEach(a=>{
-    (a.milestones||[]).filter(ms=>!ms.done&&(!ms.due||ms.due.slice(0,7)<=tm)).forEach(ms=>{const key='ms:'+ms.id;out.push({key,group:'tool',toolId:a.id,msId:ms.id,title:ms.text+' – '+a.name,dept:'Toàn khoa',iso:'',tccs:'',priority:'Cao',due:ms.due&&ms.due.slice(0,7)===tm?ms.due:dateIn(tm,day),info:'Mốc của '+a.name+(ms.due?' · '+fmtD(ms.due):''),taken:S.tasks.some(t=>t.msId===ms.id&&(t.month>=tm||t.status!=='done'))})});
+    (a.milestones||[]).filter(ms=>!ms.done&&(!ms.due||ms.due.slice(0,7)<=tm)).forEach(ms=>{const key='ms:'+ms.id;out.push({key,group:'tool',toolId:a.id,msId:ms.id,title:ms.text+' – '+a.name,dept:'Toàn khoa',iso:'',tccs:'',priority:'Cao',due:ms.due||dateIn(tm,day),info:'Mốc của '+a.name+(ms.due?' · '+fmtD(ms.due):''),taken:S.tasks.some(t=>t.msId===ms.id&&(t.month>=tm||t.status!=='done'))})});
     if(a.next&&!S.tasks.some(t=>t.toolId===a.id&&t.status!=='done'&&t.month<tm)){const key='next:'+a.id+':'+tm;out.push({key,group:'tool',toolId:a.id,title:a.next+' – '+a.name,dept:'Toàn khoa',iso:'',tccs:'',priority:'Trung bình',due:dateIn(tm,day),info:'Việc tiếp theo của '+a.name+(a.version?' '+a.version:''),taken:taken.has(key)||S.tasks.some(t=>t.originKey===key)})}
   });
-  return out;
+  return showAll?out:out.filter(s=>!(S.dismissed||{})[s.key]);
 }
 const SG_G={carry:'↪ Chưa xong, chuyển sang',ISO:'📘 Lịch QMS ISO 15189:2022',TCCS:'🏥 TCCS 01:2026/BYT',tool:'🛠 Mốc ứng dụng đang làm'};
+const PRK={Cao:0,'Trung bình':1,'Thấp':2},ePri=s=>(sgEdit[s.key]&&sgEdit[s.key].priority)||s.priority,eDue=s=>(sgEdit[s.key]&&sgEdit[s.key].due)||s.due;
+const sgCmp=(a,b)=>(a.taken-b.taken)||((PRK[ePri(a)]??1)-(PRK[ePri(b)]??1))||String(eDue(a)).localeCompare(String(eDue(b)));
+function sgSet(k,f,v){(sgEdit[k]=sgEdit[k]||{})[f]=v;if(f!=='title')renderSg()}
+function dismissSg(k){S.dismissed[k]=1;sgSel.delete(k);delete sgEdit[k];save();render();toast('Đã bỏ qua gợi ý – có thể hiện lại ở cuối danh sách')}
+function restoreDis(){buildSg($('#sgMonth').value,true).forEach(s=>delete S.dismissed[s.key]);save();render()}
+$('#sgSort').onchange=e=>{sgSort=e.target.value;renderSg()};
+function sgItem(s,flat){const k=s.key,ed=Object.assign({},s,sgEdit[k]||{});
+  return`<div class="sg ${s.taken?'taken':''} ${sgSel.has(k)?'sel':''}"><input type="checkbox" data-key="${esc(k)}" ${s.taken?'disabled checked':sgSel.has(k)?'checked':''}><div style="flex:1;min-width:0">
+  ${s.taken?`<div class="t">${esc(s.title)} <span class="chip ok">Đã nhận</span></div>`:`<input class="sg-t" value="${esc(ed.title)}" oninput="sgSet('${k}','title',this.value)" aria-label="Nội dung công việc (sửa được)">`}
+  <div class="row" style="gap:6px;margin:4px 0;flex-wrap:wrap"><span class="chip dept">${esc(s.dept)}</span>${s.iso?`<span class="chip iso">ISO ${esc(s.iso)}</span>`:''}${flat?`<span class="chip">${SG_G[s.group]}</span>`:''}
+  ${s.taken?priChip(s.priority)+`<span class="chip">Hạn ${fmtD(s.due)}</span>`:`<select class="sm" aria-label="Ưu tiên" onchange="sgSet('${k}','priority',this.value)" style="width:auto;padding:3px 6px">${PRIS.map(p=>`<option ${p===ed.priority?'selected':''}>${p}</option>`).join('')}</select><input type="date" aria-label="Hạn chót" value="${esc(ed.due)}" onchange="sgSet('${k}','due',this.value)" style="width:auto;padding:3px 6px">${ed.due&&ed.due<today()?'<span class="chip late">Hạn đã qua</span>':''}<span class="sp"></span><button class="btn sm" onclick="dismissSg('${k}')" title="Không đưa vào kế hoạch">✕ Bỏ qua</button>`}</div>
+  <div class="small muted">${esc(s.info)}</div></div></div>`}
 function renderSg(){
   const inp=$('#sgMonth');if(!inp.value)inp.value=addMonth(curMonth(),1);const tm=inp.value,all=buildSg(tm);
-  const cnt=g=>all.filter(s=>(g==='all'||s.group===g)&&!s.taken).length;
+  const cnt=g=>all.filter(s=>(g==='all'||s.group===g)&&!s.taken).length,nDis=buildSg(tm,true).filter(s=>S.dismissed[s.key]).length;
+  $('#sgSort').value=sgSort;
   $('#sgTabs').innerHTML=[['all','Tất cả'],...Object.entries(SG_G)].map(([k,v])=>`<button class="${sgTab===k?'on':''}" onclick="sgTab='${k}';renderSg()">${v} · ${cnt(k)}</button>`).join('');
-  const groups=sgTab==='all'?Object.keys(SG_G):[sgTab];
-  $('#sgList').innerHTML=groups.map(g=>{const a=all.filter(s=>s.group===g);if(!a.length)return sgTab==='all'?'':'<div class="empty">Không có gợi ý trong nhóm này.</div>';return`<div class="sg-grp">${SG_G[g]} <button class="btn sm" style="margin-left:6px;text-transform:none;letter-spacing:0" onclick="sgGroup('${g}')">Chọn cả nhóm</button></div>`+a.map(s=>`<label class="sg ${s.taken?'taken':''} ${sgSel.has(s.key)?'sel':''}"><input type="checkbox" data-key="${esc(s.key)}" ${s.taken?'disabled checked':sgSel.has(s.key)?'checked':''}><div style="flex:1"><div class="t">${esc(s.title)}${s.taken?' <span class="chip ok">Đã nhận</span>':''}</div><div><span class="chip dept">${esc(s.dept)}</span>${s.iso?`<span class="chip iso">ISO ${esc(s.iso)}</span>`:''}${priChip(s.priority)}<span class="chip">Hạn ${fmtD(s.due)}</span></div><div class="small muted">${esc(s.info)}</div></div></label>`).join('')}).join('')||'<div class="empty">Không có gợi ý cho tháng này.</div>';
+  const flat=sgTab==='all'&&sgSort==='pri',groups=sgTab==='all'?(flat?['*']:Object.keys(SG_G)):[sgTab];
+  $('#sgList').innerHTML=groups.map(g=>{const a=(g==='*'?all.slice():all.filter(s=>s.group===g)).sort(sgCmp);if(!a.length)return sgTab==='all'?'':'<div class="empty">Không có gợi ý trong nhóm này.</div>';
+    return`<div class="sg-grp">${g==='*'?'⭐ Tất cả – ưu tiên cao lên trước, rồi theo hạn':SG_G[g]+` <button class="btn sm" style="margin-left:6px;text-transform:none;letter-spacing:0" onclick="sgGroup('${g}')">Chọn cả nhóm</button>`}</div>`+a.map(x=>sgItem(x,flat)).join('')}).join('')||'<div class="empty">Không có gợi ý cho tháng này.</div>';
+  if(nDis)$('#sgList').insertAdjacentHTML('beforeend',`<div class="small muted" style="margin:14px 0">Đã bỏ qua ${nDis} gợi ý. <button class="btn sm" onclick="restoreDis()">↺ Hiện lại</button></div>`);
   $$('#sgList input[data-key]').forEach(cb=>cb.addEventListener('change',()=>{cb.checked?sgSel.add(cb.dataset.key):sgSel.delete(cb.dataset.key);cb.closest('.sg').classList.toggle('sel',cb.checked);sgCount()}));
   sgCount();
 }
@@ -841,9 +860,9 @@ function sgAll(v){$$('#sgList input[data-key]:not(:disabled)').forEach(cb=>{cb.c
 function sgGroup(g){buildSg($('#sgMonth').value).filter(s=>s.group===g&&!s.taken).forEach(s=>sgSel.add(s.key));renderSg()}
 function acceptSg(){
   const tm=$('#sgMonth').value;if(!sgSel.size){toast('Chưa tích chọn việc nào');return}
-  const list=buildSg(tm).filter(s=>sgSel.has(s.key)&&!s.taken);S.accepted[tm]=S.accepted[tm]||[];let n=0;
-  list.forEach(s=>{if(s.group==='carry'){const t=S.tasks.find(x=>x.id===s.taskId);if(t){t.note=(t.note?t.note+' ':'')+'(Chuyển từ tháng '+fmtM(t.month)+')';t.carriedFrom=t.month;t.month=tm;if(!t.due||t.due<tm+'-01')t.due=s.due;n++}}else{S.tasks.push({id:uid(),title:s.title,dept:s.dept,iso:s.iso,tccs:s.tccs,due:s.due,month:tm,priority:s.priority,status:'todo',note:'',source:s.group,originKey:s.key,toolId:s.toolId||'',msId:s.msId||'',created:today()});n++}S.accepted[tm].push(s.key)});
-  sgSel.clear();save();render();toast(`Đã nhận ${n} việc vào kế hoạch tháng ${fmtM(tm)}`);
+  const list=buildSg(tm).filter(s=>sgSel.has(s.key)&&!s.taken).map(s=>{const e=sgEdit[s.key]||{},m=Object.assign({},s,e);if(!String(m.title||'').trim())m.title=s.title;if(!m.due)m.due=s.due;m._ed=!!e.due;return m});S.accepted[tm]=S.accepted[tm]||[];let n=0;
+  list.forEach(s=>{if(s.group==='carry'){const t=S.tasks.find(x=>x.id===s.taskId);if(t){t.note=(t.note?t.note+' ':'')+'(Chuyển từ tháng '+fmtM(t.month)+')';t.carriedFrom=t.month;t.month=tm;if(s._ed||!t.due||t.due<tm+'-01')t.due=s.due;t.title=s.title;t.priority=s.priority;n++}}else{S.tasks.push({id:uid(),title:s.title,dept:s.dept,iso:s.iso,tccs:s.tccs,due:s.due,month:tm,priority:s.priority,status:'todo',note:'',source:s.group,originKey:s.key,toolId:s.toolId||'',msId:s.msId||'',created:today()});n++}S.accepted[tm].push(s.key)});
+  list.forEach(s=>delete sgEdit[s.key]);sgSel.clear();save();render();toast(`Đã nhận ${n} việc vào kế hoạch tháng ${fmtM(tm)}`);
 }
 
 /* ============ ỨNG DỤNG ============ */
